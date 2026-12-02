@@ -412,6 +412,13 @@ app.innerHTML = `
         <div class="time-trial-track">
           <div id="time-trial-fill" class="time-trial-fill" style="width: 100%"></div>
         </div>
+        <div id="time-trial-turn-box" class="time-trial-turn-box hidden" aria-live="polite">
+          <span id="time-trial-turn-arrow" class="time-trial-turn-arrow">⬅️</span>
+          <div class="time-trial-turn-info">
+            <strong id="time-trial-turn-text">DOBRE À ESQUERDA</strong>
+            <small id="time-trial-turn-dist">NO CRUZAMENTO (18m)</small>
+          </div>
+        </div>
         <div class="time-trial-hint" id="time-trial-hint">SIGA A LINHA NO CHÃO DAS RUAS ATÉ O PRÓXIMO ARCO!</div>
       </div>
     </div>
@@ -533,54 +540,54 @@ app.innerHTML = `
         <h2 style="font-size: 24px; color: #facc15; margin: 6px 0 14px;">⚙️ AJUSTES</h2>
         
         <div class="settings-group" style="margin-top: 16px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">ÁUDIO & EFEITOS SONOROS</label>
+          <label id="sound-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">ÁUDIO & EFEITOS SONOROS</label>
           <div class="settings-options" id="sound-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
             <button id="sound-button" class="settings-option-btn active" type="button" style="flex: 1; height: 36px;" aria-label="Ativar ou desativar som">🔊 SOM: ATIVADO</button>
           </div>
-          <span class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Ative ou silencie os efeitos de aceleração, colisões, sirenes policiais e turbos.</span>
+          <span id="sound-settings-help" class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Ative ou silencie os efeitos de aceleração, colisões, sirenes policiais e turbos.</span>
         </div>
 
         <div class="settings-group" style="margin-top: 16px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">LIMITAR TAXA DE QUADROS (FPS)</label>
+          <label id="fps-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">LIMITAR TAXA DE QUADROS (FPS)</label>
           <div class="settings-options" id="fps-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
             <button class="settings-option-btn active" data-fps="30" type="button">30 FPS</button>
             <button class="settings-option-btn" data-fps="60" type="button">60 FPS</button>
             <button class="settings-option-btn" data-fps="90" type="button">90 FPS</button>
             <button class="settings-option-btn" data-fps="120" type="button">120 FPS</button>
           </div>
-          <span class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Nota: O jogo sempre inicia no menor FPS (30) para economizar bateria/energia.</span>
+          <span id="fps-settings-help" class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Nota: O jogo sempre inicia no menor FPS (30) para economizar bateria/energia.</span>
         </div>
 
         <div class="settings-group" style="margin-top: 20px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">SOMBRAS PROJETADAS</label>
+          <label id="shadow-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">SOMBRAS PROJETADAS</label>
           <div class="settings-options" id="shadow-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
             <button class="settings-option-btn active" data-shadow="true" type="button">COM SOMBRAS</button>
             <button class="settings-option-btn" data-shadow="false" type="button">SEM SOMBRAS</button>
           </div>
-          <span class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Desative as sombras projetadas se o jogo apresentar travamento.</span>
+          <span id="shadow-settings-help" class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Desative as sombras projetadas se o jogo apresentar travamento.</span>
         </div>
 
         <div class="settings-group" style="margin-top: 20px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">ACELERAÇÃO AUTOMÁTICA</label>
+          <label id="accel-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">ACELERAÇÃO AUTOMÁTICA</label>
           <div class="settings-options" id="accel-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
             <button class="settings-option-btn" data-accel="true" type="button">LIGADA</button>
             <button class="settings-option-btn active" data-accel="false" type="button">DESLIGADA</button>
           </div>
-          <span class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Acelera de forma automática quando você não estiver freando ou dando ré.</span>
+          <span id="accel-settings-help" class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Acelera de forma automática quando você não estiver freando ou dando ré.</span>
         </div>
 
         <div class="settings-group" style="margin-top: 20px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">MODO DE DIREÇÃO NO CELULAR</label>
+          <label id="control-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">MODO DE DIREÇÃO NO CELULAR</label>
           <div class="settings-options" id="control-options-container" style="display: flex; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
             <button class="settings-option-btn active" data-controls-mode="joystick" type="button">🕹️ JOYSTICK REDONDO</button>
             <button class="settings-option-btn" data-controls-mode="tilt" type="button">📱 INCLINAÇÃO (SENSOR)</button>
             <button class="settings-option-btn" data-controls-mode="touch" type="button">👆 TOQUE ESQ / DIR</button>
           </div>
-          <span class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Escolha entre o joystick redondo com as 4 setas, sensor de inclinação do aparelho (giroscópio) ou toques nas laterais esquerda e direita da tela.</span>
+          <span id="control-settings-help" class="settings-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Escolha entre o joystick redondo com as 4 setas, sensor de inclinação do aparelho (giroscópio) ou toques nas laterais esquerda e direita da tela.</span>
         </div>
 
         <div class="settings-group" style="margin-top: 20px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">MODO DE DESIGN GRÁFICO</label>
+          <label id="graphics-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">MODO DE DESIGN GRÁFICO</label>
           <div class="settings-options" id="graphics-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
             <button class="settings-option-btn" data-graphics="low" type="button">BAIXA</button>
             <button class="settings-option-btn active" data-graphics="medium" type="button">MÉDIA</button>
@@ -591,7 +598,16 @@ app.innerHTML = `
         </div>
 
         <div class="settings-group" style="margin-top: 20px; text-align: left;">
-          <label class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">IDIOMA DO JOGO // GAME LANGUAGE</label>
+          <label id="interface-mode-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">MODO DA INTERFACE PRINCIPAL</label>
+          <div class="settings-options" id="interface-options-container" style="display: flex; gap: 8px; margin-bottom: 6px;">
+            <button class="settings-option-btn active" data-ui-mode="default" type="button">🖥️ INTERFACE ATUAL</button>
+            <button class="settings-option-btn" data-ui-mode="compact" type="button">✨ INTERFACE COMPACTA</button>
+          </div>
+          <span class="settings-help" id="interface-mode-help" style="display: block; font-size: 10px; color: #64748b; margin-top: 4px;">Atual (padrão): exibe todos os painéis, contratos, dicas e botões na interface principal. Compacta: oculta painéis secundários e botões extras para deixar a visão da cidade mais limpa.</span>
+        </div>
+
+        <div class="settings-group" style="margin-top: 20px; text-align: left;">
+          <label id="lang-settings-label" class="settings-label" style="display: block; font: 700 9px var(--mono); color: #94a3b8; letter-spacing: .08em; margin-bottom: 8px;">IDIOMA DO JOGO // GAME LANGUAGE</label>
           <div class="settings-options" id="lang-options-container" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
             <button class="settings-option-btn" data-lang="pt" type="button">🇧🇷 PORTUGUÊS</button>
             <button class="settings-option-btn" data-lang="en" type="button">🇺🇸 ENGLISH</button>
@@ -763,6 +779,13 @@ app.innerHTML = `
       </div>
       <div class="pause-actions">
         <button id="resume-button" class="primary-button" type="button">CONTINUAR <span>▶</span></button>
+        <div class="pause-quick-links">
+          <button id="pause-status-btn" class="secondary-button pause-quick-btn" type="button" title="Status">📊</button>
+          <button id="pause-garage-btn" class="secondary-button pause-quick-btn" type="button" title="Garagem">🚗</button>
+          <button id="pause-shop-btn" class="secondary-button pause-quick-btn" type="button" title="Loja">🏪</button>
+          <button id="pause-leaderboard-btn" class="secondary-button pause-quick-btn" type="button" title="Ranking">🏆</button>
+          <button id="pause-auth-btn" class="secondary-button pause-quick-btn" type="button" title="Perfil">👤</button>
+        </div>
         <button id="pause-settings-button" class="secondary-button" type="button">⚙️ CONFIGURAÇÕES</button>
         <button id="restart-button" class="secondary-button" type="button">REINICIAR CORRIDA <span>↻</span></button>
       </div>

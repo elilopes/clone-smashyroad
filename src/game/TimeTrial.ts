@@ -18,6 +18,24 @@ export interface TimeTrialArch {
 
 export type TimeTrialStage = 0 | 1 | 2 | 3 // 0 = idle (waiting at start arch), 1 = stage 1, 2 = stage 2, 3 = stage 3, 4 = finished
 
+export type TimeTrialTurnDirection = 'left' | 'right' | 'straight' | 'uturn'
+
+export interface TimeTrialTurnHint {
+  active: boolean
+  atIntersection: boolean
+  direction: TimeTrialTurnDirection
+  distance: number
+  isTurnCorner: boolean
+}
+
+interface StageRouteNode {
+  x: number
+  z: number
+  isTurn?: boolean
+  outX?: number
+  outZ?: number
+}
+
 export class TimeTrial {
   private readonly scene: THREE.Scene
   private readonly sound: Sound
@@ -43,15 +61,50 @@ export class TimeTrial {
   private lastBeepSecond = -1
   private archCooldownTimer = 0
 
-  // Linha de navegação no chão das ruas
+  // Linha de navegação no chão das ruas e setas 3D nos cruzamentos
   private readonly guideLineGroup = new THREE.Group()
   private guideLineMaterial?: THREE.MeshBasicMaterial
   private guideLineTexture?: THREE.CanvasTexture
   private stageMeshes: THREE.Mesh[] = []
+  private readonly turnArrowGroup = new THREE.Group()
+  private stageTurnArrows: THREE.Group[][] = [[], [], []]
+  private turnArrowMaterial?: THREE.MeshBasicMaterial
+  private turnSignTexture?: THREE.CanvasTexture
+  private readonly stageRoutes: StageRouteNode[][] = [
+    // ETAPA 1: (48, 24) -> desce x=48 até cruzamento (48, 144) -> dobra para (120, 144)
+    [
+      { x: 48, z: 24 },
+      { x: 48, z: 48, outX: 0, outZ: 1 },
+      { x: 48, z: 96, outX: 0, outZ: 1 },
+      { x: 48, z: 144, isTurn: true, outX: 1, outZ: 0 },
+      { x: 120, z: 144 },
+    ],
+    // ETAPA 2: (120, 144) -> cruzamento (144, 144) -> sobe x=144 até (144, -48) -> dobra para (0, -48)
+    [
+      { x: 120, z: 144 },
+      { x: 144, z: 144, isTurn: true, outX: 0, outZ: -1 },
+      { x: 144, z: 96, outX: 0, outZ: -1 },
+      { x: 144, z: 48, outX: 0, outZ: -1 },
+      { x: 144, z: 0, outX: 0, outZ: -1 },
+      { x: 144, z: -48, isTurn: true, outX: -1, outZ: 0 },
+      { x: 96, z: -48, outX: -1, outZ: 0 },
+      { x: 48, z: -48, outX: -1, outZ: 0 },
+      { x: 0, z: -48 },
+    ],
+    // ETAPA 3: (0, -48) -> cruzamento (-48, -48) -> desce x=-48 até (-48, 48) -> dobra para (0, 48)
+    [
+      { x: 0, z: -48 },
+      { x: -48, z: -48, isTurn: true, outX: 0, outZ: 1 },
+      { x: -48, z: 0, outX: 0, outZ: 1 },
+      { x: -48, z: 48, isTurn: true, outX: 1, outZ: 0 },
+      { x: 0, z: 48 },
+    ],
+  ]
 
   // Callbacks
   onStageChanged?: (stage: number, totalStages: number, timeRemaining: number) => void
   onTimeTick?: (timeRemaining: number, maxTime: number) => void
+  onTurnHint?: (hint: TimeTrialTurnHint) => void
   onCheckpointPassed?: (stage: number) => void
   onVictory?: (rewardCash: number, rewardPoints: number, rewardXp: number, finalTime: number) => void
   onGameOver?: (reason: string) => void
@@ -64,9 +117,11 @@ export class TimeTrial {
 
     this.scene.add(this.root)
     this.root.add(this.guideLineGroup)
+    this.root.add(this.turnArrowGroup)
 
     this.buildArches()
     this.buildGuideLines()
+    this.buildIntersectionTurnArrows()
     this.setIdleState()
   }
 
@@ -255,7 +310,7 @@ export class TimeTrial {
     }
   }
 
-  // Gera a textura procedural de setas chevrons animadas para o chão
+  // Gera a textura procedural de linha de corrida com alto contraste e setas chevrons animadas
   private createChevronTexture(): THREE.CanvasTexture {
     const canvas = document.createElement('canvas')
     canvas.width = 256
@@ -264,28 +319,36 @@ export class TimeTrial {
 
     ctx.clearRect(0, 0, 256, 64)
 
-    // Fundo semitransparente brilhante
-    ctx.fillStyle = 'rgba(6, 182, 212, 0.25)'
-    ctx.fillRect(0, 16, 256, 32)
+    // Base escura semitransparente para contrastar forte no asfalto claro ou escuro
+    ctx.fillStyle = 'rgba(8, 22, 38, 0.82)'
+    ctx.fillRect(0, 6, 256, 52)
 
-    // Bordas brilhantes
-    ctx.strokeStyle = '#22d3ee'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(0, 16)
-    ctx.lineTo(256, 16)
-    ctx.moveTo(0, 48)
-    ctx.lineTo(256, 48)
-    ctx.stroke()
+    // Faixa central brilhante contínua
+    ctx.fillStyle = 'rgba(6, 182, 212, 0.42)'
+    ctx.fillRect(0, 12, 256, 40)
 
-    // 4 Setas chevrons apontando para a frente (>>>)
-    ctx.fillStyle = '#67e8f9'
+    // Bordas externas neon ciano intensas
+    ctx.fillStyle = '#00f0ff'
+    ctx.fillRect(0, 6, 256, 5)
+    ctx.fillRect(0, 53, 256, 5)
+
+    // 4 Setas chevrons douradas/brancas bem visíveis apontando para a frente (>>>)
     for (let x = 32; x < 256; x += 64) {
+      ctx.fillStyle = '#facc15'
       ctx.beginPath()
-      ctx.moveTo(x - 14, 20)
-      ctx.lineTo(x + 14, 32)
-      ctx.lineTo(x - 14, 44)
+      ctx.moveTo(x - 16, 15)
+      ctx.lineTo(x + 16, 32)
+      ctx.lineTo(x - 16, 49)
       ctx.lineTo(x - 4, 32)
+      ctx.closePath()
+      ctx.fill()
+
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.moveTo(x - 10, 21)
+      ctx.lineTo(x + 9, 32)
+      ctx.lineTo(x - 10, 43)
+      ctx.lineTo(x - 2, 32)
       ctx.closePath()
       ctx.fill()
     }
@@ -293,64 +356,204 @@ export class TimeTrial {
     const texture = new THREE.CanvasTexture(canvas)
     texture.wrapS = THREE.RepeatWrapping
     texture.wrapT = THREE.ClampToEdgeWrapping
+    texture.colorSpace = THREE.SRGBColorSpace
     return texture
   }
 
-  // Constrói a malha da linha no chão das ruas para cada uma das 3 etapas
+  // Gera textura de seta gigante para o chão e placa flutuante dos cruzamentos
+  private createTurnArrowTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128
+    canvas.height = 128
+    const ctx = canvas.getContext('2d')!
+
+    ctx.clearRect(0, 0, 128, 128)
+
+    // Círculo brilhante de fundo no asfalto do cruzamento
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)'
+    ctx.beginPath()
+    ctx.arc(64, 64, 58, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.strokeStyle = '#facc15'
+    ctx.lineWidth = 7
+    ctx.beginPath()
+    ctx.arc(64, 64, 54, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // Seta grande apontando para +Z/-Z conforme rotação do plano (aponta para cima no canvas = -Z local antes da rotação)
+    ctx.fillStyle = '#facc15'
+    ctx.beginPath()
+    ctx.moveTo(64, 18)
+    ctx.lineTo(104, 62)
+    ctx.lineTo(80, 62)
+    ctx.lineTo(80, 108)
+    ctx.lineTo(48, 108)
+    ctx.lineTo(48, 62)
+    ctx.lineTo(24, 62)
+    ctx.closePath()
+    ctx.fill()
+
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 3
+    ctx.stroke()
+
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
+  }
+
+  // Constrói a malha da linha no chão das ruas para cada uma das 3 etapas (100% alinhada ao centro do asfalto)
   private buildGuideLines(): void {
     this.guideLineTexture = this.createChevronTexture()
     this.guideLineMaterial = new THREE.MeshBasicMaterial({
       map: this.guideLineTexture,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.96,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
       side: THREE.DoubleSide,
     })
 
-    // ETAPA 1: Da Largada (48, 24) subindo a rua x = 48 até z = 144, virando à direita até (120, 144)
+    const yGround = 0.12
+
+    // ETAPA 1: Da Largada (48, 24) seguindo pela rua x=48 até (48, 144) e virando para (120, 144)
     const pointsStage1 = [
-      new THREE.Vector3(48, 0.05, 24),
-      new THREE.Vector3(48, 0.05, 136),
-      new THREE.Vector3(56, 0.05, 144),
-      new THREE.Vector3(120, 0.05, 144),
+      new THREE.Vector3(48, yGround, 24),
+      new THREE.Vector3(48, yGround, 136),
+      new THREE.Vector3(50, yGround, 142),
+      new THREE.Vector3(56, yGround, 144),
+      new THREE.Vector3(120, yGround, 144),
     ]
-    const mesh1 = this.createRoadRibbon(pointsStage1, 2.2, 14)
+    const mesh1 = this.createRoadRibbon(pointsStage1, 2.7, 22)
+    mesh1.renderOrder = 6
     this.guideLineGroup.add(mesh1)
     this.stageMeshes.push(mesh1)
 
-    // ETAPA 2: De (120, 144) até cruzamento (144, 144), descendo avenida x = 144 até z = -48, virando para (0, -48)
+    // ETAPA 2: De (120, 144) até cruzamento (144, 144), seguindo x=144 até (144, -48), virando para (0, -48)
     const pointsStage2 = [
-      new THREE.Vector3(120, 0.05, 144),
-      new THREE.Vector3(138, 0.05, 144),
-      new THREE.Vector3(144, 0.05, 136),
-      new THREE.Vector3(144, 0.05, -40),
-      new THREE.Vector3(136, 0.05, -48),
-      new THREE.Vector3(0, 0.05, -48),
+      new THREE.Vector3(120, yGround, 144),
+      new THREE.Vector3(136, yGround, 144),
+      new THREE.Vector3(142, yGround, 142),
+      new THREE.Vector3(144, yGround, 136),
+      new THREE.Vector3(144, yGround, -40),
+      new THREE.Vector3(142, yGround, -46),
+      new THREE.Vector3(136, yGround, -48),
+      new THREE.Vector3(0, yGround, -48),
     ]
-    const mesh2 = this.createRoadRibbon(pointsStage2, 2.2, 24)
+    const mesh2 = this.createRoadRibbon(pointsStage2, 2.7, 42)
+    mesh2.renderOrder = 6
     this.guideLineGroup.add(mesh2)
     this.stageMeshes.push(mesh2)
 
-    // ETAPA 3: De (0, -48) virando na rua x = -48, subindo até z = 48 e virando para o arco final em (0, 48)
+    // ETAPA 3: De (0, -48) até cruzamento (-48, -48), seguindo x=-48 até (-48, 48), virando para (0, 48)
     const pointsStage3 = [
-      new THREE.Vector3(0, 0.05, -48),
-      new THREE.Vector3(-40, 0.05, -48),
-      new THREE.Vector3(-48, 0.05, -40),
-      new THREE.Vector3(-48, 0.05, 40),
-      new THREE.Vector3(-40, 0.05, 48),
-      new THREE.Vector3(0, 0.05, 48),
+      new THREE.Vector3(0, yGround, -48),
+      new THREE.Vector3(-40, yGround, -48),
+      new THREE.Vector3(-46, yGround, -46),
+      new THREE.Vector3(-48, yGround, -40),
+      new THREE.Vector3(-48, yGround, 40),
+      new THREE.Vector3(-46, yGround, 46),
+      new THREE.Vector3(-40, yGround, 48),
+      new THREE.Vector3(0, yGround, 48),
     ]
-    const mesh3 = this.createRoadRibbon(pointsStage3, 2.2, 16)
+    const mesh3 = this.createRoadRibbon(pointsStage3, 2.7, 28)
+    mesh3.renderOrder = 6
     this.guideLineGroup.add(mesh3)
     this.stageMeshes.push(mesh3)
   }
 
-  // Cria uma fita plana contínua no asfalto com cantos suaves
+  // Constrói setas 3D brilhantes no chão e flutuando sobre os cruzamentos onde é necessário dobrar
+  private buildIntersectionTurnArrows(): void {
+    this.turnSignTexture = this.createTurnArrowTexture()
+    this.turnArrowMaterial = new THREE.MeshBasicMaterial({
+      map: this.turnSignTexture,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+      side: THREE.DoubleSide,
+    })
+
+    const groundPlaneGeo = new THREE.PlaneGeometry(7.2, 7.2)
+
+    for (let s = 0; s < this.stageRoutes.length; s++) {
+      const route = this.stageRoutes[s]
+      for (const node of route) {
+        if (!node.isTurn || node.outX === undefined || node.outZ === undefined) continue
+
+        const markerGroup = new THREE.Group()
+        markerGroup.position.set(node.x, 0, node.z)
+
+        // Rotação Y para alinhar -Z local com o vetor de saída (outX, outZ)
+        const yaw = Math.atan2(-node.outX, -node.outZ)
+
+        // 1. Seta gigante pintada/luminosa no chão do cruzamento
+        const groundArrow = new THREE.Mesh(groundPlaneGeo, this.turnArrowMaterial)
+        groundArrow.rotation.order = 'YXZ'
+        groundArrow.rotation.y = yaw
+        groundArrow.rotation.x = -Math.PI / 2
+        groundArrow.position.y = 0.16
+        groundArrow.renderOrder = 8
+        markerGroup.add(groundArrow)
+
+        // 2. Seta 3D flutuante sobre o cruzamento apontando a rua a dobrar
+        const floatArrow = new THREE.Group()
+        floatArrow.position.y = 3.6
+        floatArrow.rotation.y = yaw
+
+        const arrowMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 2.0,
+          roughness: 0.2,
+        })
+
+        // Corpo e ponta da seta 3D apontando para -Z local
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 2.2), arrowMat)
+        shaft.position.set(0, 0, 0.7)
+        floatArrow.add(shaft)
+
+        const head = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.8, 4), arrowMat)
+        head.rotation.x = -Math.PI / 2
+        head.rotation.y = Math.PI / 4
+        head.position.set(0, 0, -1.1)
+        floatArrow.add(head)
+
+        floatArrow.userData.baseY = 3.6
+        markerGroup.add(floatArrow)
+        markerGroup.userData.floatArrow = floatArrow
+
+        this.turnArrowGroup.add(markerGroup)
+        this.stageTurnArrows[s].push(markerGroup)
+      }
+    }
+  }
+
+  // Cria uma fita plana contínua ao longo de polilinha com cantos alinhados exatamente às ruas
   private createRoadRibbon(waypoints: THREE.Vector3[], width: number, textureRepeat: number): THREE.Mesh {
-    const curve = new THREE.CatmullRomCurve3(waypoints, false, 'catmullrom', 0.15)
-    const samples = 80
-    const points = curve.getPoints(samples)
+    const samplePoints: THREE.Vector3[] = []
+    const cumLengths: number[] = [0]
+    let totalLength = 0
+
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const a = waypoints[i]
+      const b = waypoints[i + 1]
+      const segLen = a.distanceTo(b)
+      const subSteps = Math.max(2, Math.ceil(segLen / 4))
+      for (let k = i === 0 ? 0 : 1; k <= subSteps; k++) {
+        const pt = new THREE.Vector3().lerpVectors(a, b, k / subSteps)
+        if (samplePoints.length > 0) {
+          totalLength += pt.distanceTo(samplePoints[samplePoints.length - 1])
+          cumLengths.push(totalLength)
+        }
+        samplePoints.push(pt)
+      }
+    }
 
     const positions: number[] = []
     const uvs: number[] = []
@@ -359,20 +562,25 @@ export class TimeTrial {
     const up = new THREE.Vector3(0, 1, 0)
     const halfW = width / 2
 
-    for (let i = 0; i <= samples; i++) {
-      const p = points[i]
-      const t = curve.getTangent(i / samples).normalize()
+    for (let i = 0; i < samplePoints.length; i++) {
+      const p = samplePoints[i]
+      const prev = samplePoints[Math.max(0, i - 1)]
+      const next = samplePoints[Math.min(samplePoints.length - 1, i + 1)]
+      const t = new THREE.Vector3().subVectors(next, prev)
+      t.y = 0
+      if (t.lengthSq() < 1e-6) t.set(0, 0, 1)
+      t.normalize()
       const normal = new THREE.Vector3().crossVectors(t, up).normalize()
 
       // Ponto esquerdo e direito da fita
       positions.push(p.x - normal.x * halfW, p.y, p.z - normal.z * halfW)
       positions.push(p.x + normal.x * halfW, p.y, p.z + normal.z * halfW)
 
-      const u = (i / samples) * textureRepeat
+      const u = totalLength > 0 ? (cumLengths[i] / totalLength) * textureRepeat : 0
       uvs.push(u, 0)
       uvs.push(u, 1)
 
-      if (i < samples) {
+      if (i < samplePoints.length - 1) {
         const base = i * 2
         indices.push(base, base + 1, base + 2)
         indices.push(base + 1, base + 3, base + 2)
@@ -396,8 +604,10 @@ export class TimeTrial {
     this.timeRemaining = 0
     this.totalTimeElapsed = 0
 
-    // Oculta a linha no chão
+    // Oculta a linha no chão e as setas dos cruzamentos
     this.guideLineGroup.visible = false
+    this.turnArrowGroup.visible = false
+    this.onTurnHint?.({ active: false, atIntersection: false, direction: 'straight', distance: 0, isTurnCorner: false })
 
     // Exibe apenas o arco inicial (id 0)
     for (const arch of this.arches) {
@@ -427,8 +637,9 @@ export class TimeTrial {
       arch.hologramMesh.visible = true
     }
 
-    // Exibe a linha guia no asfalto destacando a etapa 1
+    // Exibe a linha guia no asfalto e as setas 3D nos cruzamentos da etapa 1
     this.guideLineGroup.visible = true
+    this.turnArrowGroup.visible = true
     this.updateActiveStageLine(1)
 
     this.sound.effect('countdown_go')
@@ -443,6 +654,13 @@ export class TimeTrial {
     // Ilumina a fita da etapa correspondente
     for (let i = 0; i < this.stageMeshes.length; i++) {
       this.stageMeshes[i].visible = (i + 1) === stage
+    }
+    // Exibe as setas 3D dos cruzamentos apenas da etapa atual
+    for (let s = 0; s < this.stageTurnArrows.length; s++) {
+      const visible = (s + 1) === stage
+      for (const arrow of this.stageTurnArrows[s]) {
+        arrow.visible = visible
+      }
     }
   }
 
@@ -502,23 +720,133 @@ export class TimeTrial {
     this.setIdleState()
   }
 
+  private classifyDirection(
+    fwdX: number,
+    fwdZ: number,
+    outX: number,
+    outZ: number,
+  ): TimeTrialTurnDirection {
+    const rightX = -fwdZ
+    const rightZ = fwdX
+    const dotForward = fwdX * outX + fwdZ * outZ
+    const dotRight = rightX * outX + rightZ * outZ
+    if (dotRight > 0.42) return 'right'
+    if (dotRight < -0.42) return 'left'
+    if (dotForward < -0.5) return 'uturn'
+    return 'straight'
+  }
+
+  private computeIntersectionHint(playerPos: THREE.Vector3, playerYaw: number): TimeTrialTurnHint {
+    const route = this.stageRoutes[this.currentStage - 1]
+    if (!route || route.length < 2) {
+      return { active: false, atIntersection: false, direction: 'straight', distance: 0, isTurnCorner: false }
+    }
+
+    // Vetor frontal do veículo no plano XZ (mesma convenção de Car.ts)
+    const fwdX = -Math.sin(playerYaw)
+    const fwdZ = -Math.cos(playerYaw)
+
+    // Cruzamento de ruas mais próximo na malha 48x48 da cidade
+    const nearestInterX = Math.round(playerPos.x / 48) * 48
+    const nearestInterZ = Math.round(playerPos.z / 48) * 48
+    const distToNearestInter = Math.hypot(playerPos.x - nearestInterX, playerPos.z - nearestInterZ)
+
+    // Verifica se este cruzamento faz parte da rota da etapa atual
+    const matchedNode = route.find(
+      (n) => n.outX !== undefined && n.outZ !== undefined && Math.abs(n.x - nearestInterX) < 1 && Math.abs(n.z - nearestInterZ) < 1
+    )
+
+    if (matchedNode && matchedNode.outX !== undefined && matchedNode.outZ !== undefined && distToNearestInter <= 34) {
+      const dir = this.classifyDirection(fwdX, fwdZ, matchedNode.outX, matchedNode.outZ)
+      return {
+        active: true,
+        atIntersection: true,
+        direction: dir,
+        distance: Math.round(distToNearestInter),
+        isTurnCorner: Boolean(matchedNode.isTurn),
+      }
+    }
+
+    // Se o jogador saiu para outro cruzamento da cidade, aponta direção para o próximo nó/arco da rota
+    if (distToNearestInter <= 28) {
+      // Encontra o nó da rota mais próximo à frente
+      let targetNode = route[route.length - 1]
+      let bestDist = Infinity
+      for (let i = 1; i < route.length; i++) {
+        const d = Math.hypot(route[i].x - playerPos.x, route[i].z - playerPos.z)
+        if (d < bestDist && d > 10) {
+          bestDist = d
+          targetNode = route[i]
+        }
+      }
+      const dx = targetNode.x - nearestInterX
+      const dz = targetNode.z - nearestInterZ
+      const len = Math.hypot(dx, dz) || 1
+      const dir = this.classifyDirection(fwdX, fwdZ, dx / len, dz / len)
+      return {
+        active: true,
+        atIntersection: true,
+        direction: dir,
+        distance: Math.round(distToNearestInter),
+        isTurnCorner: dir === 'left' || dir === 'right',
+      }
+    }
+
+    // Fora de cruzamentos: encontra a próxima curva da etapa para indicar antecipadamente se estiver próxima (< 75m)
+    let closestTurn: StageRouteNode | null = null
+    let minTurnDist = Infinity
+    for (const node of route) {
+      if (!node.isTurn || node.outX === undefined || node.outZ === undefined) continue
+      const d = Math.hypot(node.x - playerPos.x, node.z - playerPos.z)
+      if (d < minTurnDist) {
+        minTurnDist = d
+        closestTurn = node
+      }
+    }
+
+    if (closestTurn && closestTurn.outX !== undefined && closestTurn.outZ !== undefined && minTurnDist <= 85) {
+      const dir = this.classifyDirection(fwdX, fwdZ, closestTurn.outX, closestTurn.outZ)
+      return {
+        active: true,
+        atIntersection: false,
+        direction: dir,
+        distance: Math.round(minTurnDist),
+        isTurnCorner: true,
+      }
+    }
+
+    return { active: false, atIntersection: false, direction: 'straight', distance: 0, isTurnCorner: false }
+  }
+
   // Loop de atualização no frame
-  update(dt: number, playerPos: THREE.Vector3, inVehicle: boolean, _playerSpeed: number): void {
+  update(dt: number, playerPos: THREE.Vector3, inVehicle: boolean, _playerSpeed: number, playerYaw = 0): void {
     if (this.archCooldownTimer > 0) {
       this.archCooldownTimer -= dt
     }
 
     // Animação contínua da textura de chevrons na rua (efeito de setas correndo para a frente)
     if (this.guideLineTexture && this.active) {
-      this.guideLineTexture.offset.x -= dt * 1.8
+      this.guideLineTexture.offset.x -= dt * 2.2
     }
 
-    // Animação suave de pulsação nos arcos holográficos
+    // Animação suave de pulsação nos arcos holográficos e nas setas 3D dos cruzamentos
     const time = performance.now() * 0.003
     for (const arch of this.arches) {
       if (arch.group.visible && arch.hologramMesh) {
         const mat = arch.hologramMesh.material as THREE.MeshBasicMaterial
         mat.opacity = 0.18 + Math.sin(time * 3 + arch.id) * 0.1
+      }
+    }
+    if (this.active && this.turnArrowGroup.visible) {
+      const currentArrows = this.stageTurnArrows[this.currentStage - 1]
+      if (currentArrows) {
+        for (let i = 0; i < currentArrows.length; i++) {
+          const floatArrow = currentArrows[i].userData.floatArrow as THREE.Group | undefined
+          if (floatArrow) {
+            const baseY = (floatArrow.userData.baseY as number) || 3.6
+            floatArrow.position.y = baseY + Math.sin(time * 3.5 + i) * 0.35
+          }
+        }
       }
     }
 
@@ -544,6 +872,7 @@ export class TimeTrial {
     this.totalTimeElapsed += dt
 
     this.onTimeTick?.(Math.max(0, this.timeRemaining), this.stageMaxTime)
+    this.onTurnHint?.(this.computeIntersectionHint(playerPos, playerYaw))
 
     // Alerta sonoro nos últimos 5 segundos
     const currentSec = Math.ceil(this.timeRemaining)
@@ -595,8 +924,24 @@ export class TimeTrial {
     this.scene.remove(this.root)
     this.guideLineTexture?.dispose()
     this.guideLineMaterial?.dispose()
+    this.turnSignTexture?.dispose()
+    this.turnArrowMaterial?.dispose()
     for (const mesh of this.stageMeshes) {
       mesh.geometry.dispose()
+    }
+    for (const groupList of this.stageTurnArrows) {
+      for (const grp of groupList) {
+        grp.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.geometry.dispose()
+            if (Array.isArray(child.material)) {
+              child.material.forEach((m) => m.dispose())
+            } else if (child.material !== this.turnArrowMaterial) {
+              child.material.dispose()
+            }
+          }
+        })
+      }
     }
     for (const arch of this.arches) {
       arch.group.traverse((child) => {

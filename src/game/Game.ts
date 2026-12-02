@@ -425,6 +425,10 @@ export class Game {
   private readonly timeTrialStageLabel = document.querySelector<HTMLElement>('#time-trial-stage-label')
   private readonly timeTrialTimerVal = document.querySelector<HTMLElement>('#time-trial-timer-val')
   private readonly timeTrialFill = document.querySelector<HTMLElement>('#time-trial-fill')
+  private readonly timeTrialTurnBox = document.querySelector<HTMLElement>('#time-trial-turn-box')
+  private readonly timeTrialTurnArrow = document.querySelector<HTMLElement>('#time-trial-turn-arrow')
+  private readonly timeTrialTurnText = document.querySelector<HTMLElement>('#time-trial-turn-text')
+  private readonly timeTrialTurnDist = document.querySelector<HTMLElement>('#time-trial-turn-dist')
   private readonly timeTrialResultBanner = document.querySelector<HTMLElement>('#time-trial-result-banner')
   private readonly timeTrialResultTitle = document.querySelector<HTMLElement>('#time-trial-result-title')
   private readonly timeTrialResultSubtitle = document.querySelector<HTMLElement>('#time-trial-result-subtitle')
@@ -477,6 +481,14 @@ export class Game {
   private readonly startGraphicsContainer = document.querySelector<HTMLElement>('#start-graphics-options')
   private readonly accelOptionsContainer = document.querySelector<HTMLElement>('#accel-options-container')
   private readonly controlOptionsContainer = document.querySelector<HTMLElement>('#control-options-container')
+  private readonly uiModeOptionsContainer = document.querySelector<HTMLElement>('#interface-options-container')
+  private readonly gameShell = document.querySelector<HTMLElement>('.game-shell')
+  private readonly pauseStatusBtn = document.querySelector<HTMLButtonElement>('#pause-status-btn')
+  private readonly pauseGarageBtn = document.querySelector<HTMLButtonElement>('#pause-garage-btn')
+  private readonly pauseShopBtn = document.querySelector<HTMLButtonElement>('#pause-shop-btn')
+  private readonly pauseLeaderboardBtn = document.querySelector<HTMLButtonElement>('#pause-leaderboard-btn')
+  private readonly pauseAuthBtn = document.querySelector<HTMLButtonElement>('#pause-auth-btn')
+  private uiMode: 'default' | 'compact' = 'default'
   private readonly langOptionsContainer = document.querySelector<HTMLElement>('#lang-options-container')
   private currentGameLang: 'pt' | 'en' | 'ru' | 'zh' = 'pt'
   private readonly mobileControlsEl = document.querySelector<HTMLElement>('.mobile-controls')
@@ -785,6 +797,11 @@ export class Game {
 
     // Apply saved graphics mode (shadows, unlit vehicle materials, fog, and greeble mode)
     this.applyGraphicsMode(this.graphicsMode)
+
+    // Load and apply UI interface mode preference (default: current full interface)
+    const savedUiMode = localStorage.getItem('smash_ui_mode')
+    this.uiMode = savedUiMode === 'compact' ? 'compact' : 'default'
+    this.applyUiMode(this.uiMode)
 
     // Load and apply game language preference
     const savedLang = localStorage.getItem('smash_lang')
@@ -1391,6 +1408,42 @@ export class Game {
           void this.input.requestTiltPermission()
         }
       }
+    })
+
+    this.uiModeOptionsContainer?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('.settings-option-btn')
+      if (!btn) return
+      const modeVal = btn.getAttribute('data-ui-mode') === 'compact' ? 'compact' : 'default'
+      this.uiMode = modeVal
+      localStorage.setItem('smash_ui_mode', modeVal)
+      this.applyUiMode(modeVal)
+      this.uiModeOptionsContainer?.querySelectorAll('.settings-option-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-ui-mode') === modeVal)
+      })
+      this.showToast(modeVal === 'compact'
+        ? this.getLangText('✨ INTERFACE COMPACTA ATIVADA', '✨ COMPACT INTERFACE ENABLED', '✨ КОМПАКТНЫЙ ИНТЕРФЕЙС ВКЛЮЧЁН', '✨ 已启用精简紧凑界面')
+        : this.getLangText('🖥️ INTERFACE ATUAL RESTAURADA', '🖥️ DEFAULT INTERFACE RESTORED', '🖥️ СТАНДАРТНЫЙ ИНТЕРФЕЙС ВОССТАНОВЛЕН', '🖥️ 已恢复默认完整界面')
+      )
+    })
+
+    // Pause quick access buttons (for Compact UI convenience)
+    this.pauseStatusBtn?.addEventListener('click', () => {
+      this.updateHud()
+      this.renderStatusMissionsList()
+      statusModal?.classList.remove('hidden')
+    })
+    this.pauseGarageBtn?.addEventListener('click', () => {
+      this.openGarage()
+    })
+    this.pauseShopBtn?.addEventListener('click', () => {
+      this.openShop()
+    })
+    this.pauseLeaderboardBtn?.addEventListener('click', () => {
+      this.openDailyLeaderboard()
+    })
+    this.pauseAuthBtn?.addEventListener('click', () => {
+      this.updateProfileModalUI()
+      this.authModal?.classList.remove('hidden')
     })
 
     this.langOptionsContainer?.addEventListener('click', (e) => {
@@ -2834,7 +2887,8 @@ export class Game {
       dt,
       this.inVehicle ? this.player.root.position : this.character.root.position,
       this.inVehicle,
-      this.inVehicle ? this.player.speed : this.character.speed
+      this.inVehicle ? this.player.speed : this.character.speed,
+      this.inVehicle ? this.player.yaw : this.character.yaw
     )
 
     // 5. Arena de Sobrevivência contra Zumbis e Monstros
@@ -4869,51 +4923,95 @@ export class Game {
     const settingsTitle = document.querySelector('#settings-modal h2')
     if (settingsTitle) settingsTitle.textContent = this.getLangText('⚙️ AJUSTES', '⚙️ SETTINGS', '⚙️ НАСТРОЙКИ', '⚙️ 设置')
 
-    const settingsLabels = document.querySelectorAll('#settings-modal .settings-label')
-    const settingsHelps = document.querySelectorAll('#settings-modal .settings-help')
-    const settingsOptions = document.querySelectorAll('#settings-modal .settings-option-btn')
-
-    if (settingsLabels.length >= 6) {
-      settingsLabels[0].textContent = this.getLangText('LIMITAR TAXA DE QUADROS (FPS)', 'LIMIT FRAME RATE (FPS)', 'ОГРАНИЧЕНИЕ ЧАСТОТЫ КАДРОВ (FPS)', '帧率限制 (FPS)')
-      settingsLabels[1].textContent = this.getLangText('SOMBRAS PROJETADAS', 'SHADOWS CAST', 'ОТБРАСЫВАНИЕ ТЕНЕЙ', '实时阴影')
-      settingsLabels[2].textContent = this.getLangText('ACELERAÇÃO AUTOMÁTICA', 'AUTO ACCELERATION', 'АВТОМАТИЧЕСКИЙ РАЗГОН', '自动油门')
-      settingsLabels[3].textContent = this.getLangText('MODO DE DIREÇÃO NO CELULAR', 'MOBILE STEERING MODE', 'РЕЖИМ УПРАВЛЕНИЯ НА ТЕЛЕФОНЕ', '移动端转向模式')
-      settingsLabels[4].textContent = this.getLangText('MODO DE DESIGN GRÁFICO', 'GRAPHICS DESIGN MODE', 'РЕЖИМ ГРАФИКИ', '图形画质模式')
-      settingsLabels[5].textContent = this.getLangText('IDIOMA DO JOGO // GAME LANGUAGE', 'GAME LANGUAGE', 'ЯЗЫК ИГРЫ // GAME LANGUAGE', '游戏语言 // GAME LANGUAGE')
+    const soundLabel = document.querySelector('#sound-settings-label')
+    if (soundLabel) soundLabel.textContent = this.getLangText('ÁUDIO & EFEITOS SONOROS', 'AUDIO & SOUND EFFECTS', 'ЗВУК И ЭФФЕКТЫ', '音频与音效')
+    const soundHelp = document.querySelector('#sound-settings-help')
+    if (soundHelp) {
+      soundHelp.textContent = this.getLangText(
+        'Ative ou silencie os efeitos de aceleração, colisões, sirenes policiais e turbos.',
+        'Enable or mute acceleration, collision, police siren, and turbo sound effects.',
+        'Включите или отключите звуки ускорения, столкновений, сирен полиции и турбо.',
+        '开启或静音加速、碰撞、警笛和涡轮增压音效。'
+      )
     }
 
-    if (settingsHelps.length >= 6) {
-      settingsHelps[0].textContent = this.getLangText(
+    const fpsLabel = document.querySelector('#fps-settings-label')
+    if (fpsLabel) fpsLabel.textContent = this.getLangText('LIMITAR TAXA DE QUADROS (FPS)', 'LIMIT FRAME RATE (FPS)', 'ОГРАНИЧЕНИЕ ЧАСТОТЫ КАДРОВ (FPS)', '帧率限制 (FPS)')
+    const fpsHelp = document.querySelector('#fps-settings-help')
+    if (fpsHelp) {
+      fpsHelp.textContent = this.getLangText(
         'Nota: O jogo sempre inicia no menor FPS (30) para economizar bateria/energia.',
         'Note: The game always starts at the lowest FPS (30) to save battery/power.',
         'Примечание: игра запускается с 30 FPS для экономии батареи.',
         '注意：游戏始终以最低帧率 (30 FPS) 启动以节省电池电量。'
       )
-      settingsHelps[1].textContent = this.getLangText(
+    }
+
+    const shadowLabel = document.querySelector('#shadow-settings-label')
+    if (shadowLabel) shadowLabel.textContent = this.getLangText('SOMBRAS PROJETADAS', 'SHADOWS CAST', 'ОТБРАСЫВАНИЕ ТЕНЕЙ', '实时阴影')
+    const shadowHelp = document.querySelector('#shadow-settings-help')
+    if (shadowHelp) {
+      shadowHelp.textContent = this.getLangText(
         'Desative as sombras projetadas se o jogo apresentar travamento.',
         'Disable shadows if the game is lagging.',
         'Отключите тени, если игра подтормаживает.',
         '若游戏卡顿，请关闭实时阴影。'
       )
-      settingsHelps[2].textContent = this.getLangText(
+    }
+
+    const accelLabel = document.querySelector('#accel-settings-label')
+    if (accelLabel) accelLabel.textContent = this.getLangText('ACELERAÇÃO AUTOMÁTICA', 'AUTO ACCELERATION', 'АВТОМАТИЧЕСКИЙ РАЗГОН', '自动油门')
+    const accelHelp = document.querySelector('#accel-settings-help')
+    if (accelHelp) {
+      accelHelp.textContent = this.getLangText(
         'Acelera de forma automática quando você não estiver freando ou dando ré.',
         'Automatically accelerates when you are not braking or reversing.',
         'Автоматический разгон, когда вы не тормозите и не сдаёте назад.',
         '在未踩刹车或倒车时自动保持油门加速。'
       )
-      settingsHelps[3].textContent = this.getLangText(
+    }
+
+    const controlLabel = document.querySelector('#control-settings-label')
+    if (controlLabel) controlLabel.textContent = this.getLangText('MODO DE DIREÇÃO NO CELULAR', 'MOBILE STEERING MODE', 'РЕЖИМ УПРАВЛЕНИЯ НА ТЕЛЕФОНЕ', '移动端转向模式')
+    const controlHelp = document.querySelector('#control-settings-help')
+    if (controlHelp) {
+      controlHelp.textContent = this.getLangText(
         'Escolha entre o joystick redondo com as 4 setas, sensor de inclinação do aparelho (giroscópio) ou toques nas laterais esquerda e direita da tela.',
         'Choose between the round joystick with 4 arrows, device tilt sensor (gyroscope), or touches on the left and right sides of the screen.',
         'Выберите круглый джойстик, гироскоп (наклон устройства) или нажатия по краям экрана.',
         '可选择圆形虚拟摇杆、手机陀螺仪倾斜感应或屏幕左右点击转向。'
       )
-      settingsHelps[4].textContent = this.getLangText(
+    }
+
+    const graphicsLabel = document.querySelector('#graphics-settings-label')
+    if (graphicsLabel) graphicsLabel.textContent = this.getLangText('MODO DE DESIGN GRÁFICO', 'GRAPHICS DESIGN MODE', 'РЕЖИМ ГРАФИКИ', '图形画质模式')
+    const graphicsHelp = document.querySelector('#graphics-settings-help')
+    if (graphicsHelp) {
+      graphicsHelp.textContent = this.getLangText(
         'Baixa: Low Poly sem iluminação. Média: Greeble clássico. Alta: High Poly + SSAO. Ultra ⚡: Iluminação PBR HD, Oclusão SSAO e Path Tracing.',
         'Low: Low Poly without lighting. Medium: Classic Greeble. High: High Poly + SSAO. Ultra ⚡: HD PBR Lighting, SSAO & Path Tracing.',
         'Низкая: Low Poly без освещения. Средняя: Классический Greeble. Высокая: High Poly + SSAO. Ultra ⚡: PBR освещение, SSAO и трассировка путей.',
         '低画质: 无光照Low Poly。中画质: 经典Greeble。高画质: High Poly + SSAO。Ultra ⚡: HD PBR光照、SSAO与光追。'
       )
-      settingsHelps[5].textContent = this.getLangText(
+    }
+
+    const interfaceLabel = document.querySelector('#interface-mode-label')
+    if (interfaceLabel) interfaceLabel.textContent = this.getLangText('MODO DA INTERFACE PRINCIPAL', 'MAIN INTERFACE MODE', 'РЕЖИМ ГЛАВНОГО ИНТЕРФЕЙСА', '主界面显示模式')
+    const interfaceHelp = document.querySelector('#interface-mode-help')
+    if (interfaceHelp) {
+      interfaceHelp.textContent = this.getLangText(
+        'Atual (padrão): exibe todos os painéis, contratos, dicas e botões na interface principal. Compacta: oculta painéis secundários e botões extras para deixar a visão da cidade mais limpa.',
+        'Default: displays all panels, contracts, hints, and buttons on the main HUD. Compact: hides secondary panels and extra buttons for a cleaner view of the city.',
+        'Текущий (по умолчанию): показывает все панели, контракты, подсказки и кнопки. Компактный: скрывает второстепенные панели для более чистого обзора города.',
+        '默认完整界面：显示所有面板、任务列表、提示与快捷按钮。精简紧凑界面：隐藏次要面板和多余按钮，让城市驾驶视野更清爽。'
+      )
+    }
+
+    const langLabel = document.querySelector('#lang-settings-label')
+    if (langLabel) langLabel.textContent = this.getLangText('IDIOMA DO JOGO // GAME LANGUAGE', 'GAME LANGUAGE', 'ЯЗЫК ИГРЫ // GAME LANGUAGE', '游戏语言 // GAME LANGUAGE')
+    const langHelp = document.querySelector('#lang-settings-help')
+    if (langHelp) {
+      langHelp.textContent = this.getLangText(
         'Escolha o idioma dos textos do jogo / Choose the game language.',
         'Choose the game language.',
         'Выберите язык интерфейса игры.',
@@ -4921,7 +5019,9 @@ export class Game {
       )
     }
 
-    // Shadow choices texts
+    const settingsOptions = document.querySelectorAll('#settings-modal .settings-option-btn')
+
+    // Options texts
     settingsOptions.forEach(btn => {
       const shadowAttr = btn.getAttribute('data-shadow')
       if (shadowAttr === 'true') btn.textContent = this.getLangText('COM SOMBRAS', 'WITH SHADOWS', 'С ТЕНЯМИ', '开启阴影')
@@ -4941,12 +5041,31 @@ export class Game {
       if (modeAttr === 'tilt') btn.textContent = this.getLangText('📱 INCLINAÇÃO (SENSOR)', '📱 TILT (SENSOR)', '📱 ГИРОСКОП (НАКЛОН)', '📱 陀螺仪倾斜')
       if (modeAttr === 'touch') btn.textContent = this.getLangText('👆 TOQUE ESQ / DIR', '👆 TOUCH LEFT / RIGHT', '👆 КАСАНИЕ ЛЕВ / ПРАВ', '👆 左右点击')
 
+      const uiModeAttr = btn.getAttribute('data-ui-mode')
+      if (uiModeAttr === 'default') btn.textContent = this.getLangText('🖥️ INTERFACE ATUAL', '🖥️ CURRENT INTERFACE', '🖥️ ТЕКУЩИЙ ИНТЕРФЕЙС', '🖥️ 默认完整界面')
+      if (uiModeAttr === 'compact') btn.textContent = this.getLangText('✨ INTERFACE COMPACTA', '✨ COMPACT INTERFACE', '✨ КОМПАКТНЫЙ ИНТЕРФЕЙС', '✨ 精简紧凑界面')
+
       const langAttr = btn.getAttribute('data-lang')
       if (langAttr === 'pt') btn.textContent = '🇧🇷 PORTUGUÊS'
       if (langAttr === 'en') btn.textContent = '🇺🇸 ENGLISH'
       if (langAttr === 'ru') btn.textContent = '🇷🇺 РУССКИЙ'
       if (langAttr === 'zh') btn.textContent = '🇨🇳 中文'
     })
+
+    // TimeTrial HUD translations
+    const ttBadge = document.querySelector('.time-trial-badge')
+    if (ttBadge) ttBadge.textContent = this.getLangText('⏱️ CORRIDA CONTRA O TEMPO', '⏱️ TIME TRIAL RACE', '⏱️ ГОНКА НА ВРЕМЯ', '⏱️ 限时街头竞速')
+    const ttTimerLabel = document.querySelector('.time-trial-timer-label')
+    if (ttTimerLabel) ttTimerLabel.textContent = this.getLangText('CRONÔMETRO REGRESSIVO:', 'COUNTDOWN TIMER:', 'ТАЙМЕР:', '倒计时：')
+    const ttHint = document.querySelector('#time-trial-hint')
+    if (ttHint) {
+      ttHint.textContent = this.getLangText(
+        'SIGA A LINHA NO CHÃO DAS RUAS ATÉ O PRÓXIMO ARCO!',
+        'FOLLOW THE STREET LINE TO THE NEXT ARCH!',
+        'СЛЕДУЙТЕ ПО ЛИНИИ НА ДОРОГЕ К СЛЕДУЮЩЕЙ АРКЕ!',
+        '沿着路面引导线驶向下一座拱门！'
+      )
+    }
 
     if (this.closeSettingsBtn) {
       this.closeSettingsBtn.textContent = this.getLangText('CONFIRMAR E SALVAR', 'CONFIRM AND SAVE', 'ПОДТВЕРДИТЬ И СОХРАНИТЬ', '确认并保存')
@@ -5681,7 +5800,10 @@ export class Game {
   // ==========================================
   private initTimeTrial(): void {
     this.timeTrial.onStageChanged = (stage, total, _time) => {
-      if (this.timeTrialStageLabel) this.timeTrialStageLabel.textContent = `ETAPA ${stage}/${total}`
+      if (this.timeTrialStageLabel) {
+        const stageWord = this.getLangText('ETAPA', 'STAGE', 'ЭТАП', '阶段')
+        this.timeTrialStageLabel.textContent = `${stageWord} ${stage}/${total}`
+      }
     }
     this.timeTrial.onTimeTick = (remaining, max) => {
       if (this.timeTrialTimerVal) {
@@ -5692,6 +5814,34 @@ export class Game {
         const pct = Math.max(0, Math.min(100, (remaining / max) * 100))
         this.timeTrialFill.style.width = `${pct}%`
       }
+    }
+    this.timeTrial.onTurnHint = (hint) => {
+      if (!this.timeTrialTurnBox || !this.timeTrialTurnArrow || !this.timeTrialTurnText || !this.timeTrialTurnDist) return
+      if (!hint.active) {
+        this.timeTrialTurnBox.classList.add('hidden')
+        this.timeTrialTurnBox.classList.remove('at-intersection')
+        return
+      }
+      this.timeTrialTurnBox.classList.remove('hidden')
+      this.timeTrialTurnBox.classList.toggle('at-intersection', hint.atIntersection)
+
+      let arrowChar = '⬆️'
+      let dirLabel = this.getLangText('SIGA EM FRENTE', 'GO STRAIGHT', 'ЕДЬТЕ ПРЯМО', '直行')
+      if (hint.direction === 'left') {
+        arrowChar = '⬅️'
+        dirLabel = this.getLangText('DOBRE À ESQUERDA', 'TURN LEFT', 'ПОВЕРНИТЕ НАЛЕВО', '向左转弯')
+      } else if (hint.direction === 'right') {
+        arrowChar = '➡️'
+        dirLabel = this.getLangText('DOBRE À DIREITA', 'TURN RIGHT', 'ПОВЕРНИТЕ НАПРАВО', '向右转弯')
+      } else if (hint.direction === 'uturn') {
+        arrowChar = '↩️'
+        dirLabel = this.getLangText('FAÇA O RETORNO', 'MAKE A U-TURN', 'РАЗВЕРНИТЕСЬ', '请掉头')
+      }
+      this.timeTrialTurnArrow.textContent = arrowChar
+      this.timeTrialTurnText.textContent = dirLabel
+      this.timeTrialTurnDist.textContent = hint.atIntersection
+        ? this.getLangText(`NO CRUZAMENTO (${hint.distance}m)`, `AT INTERSECTION (${hint.distance}m)`, `НА ПЕРЕКРЁСТКЕ (${hint.distance}m)`, `路口转弯 (${hint.distance}m)`)
+        : this.getLangText(`PRÓXIMA CURVA EM ${hint.distance}m`, `NEXT TURN IN ${hint.distance}m`, `ПОВОРОТ ЧЕРЕЗ ${hint.distance}м`, `前方 ${hint.distance}m 转弯`)
     }
     this.timeTrial.onCheckpointPassed = (stage) => {
       this.showToast(`⚡ ETAPA ${stage} CONCLUÍDA! CRONÔMETRO REINICIADO!`)
@@ -6768,6 +6918,14 @@ export class Game {
       })
     }
 
+    // Update active class on Interface Mode buttons
+    const uiModeButtons = this.uiModeOptionsContainer?.querySelectorAll('.settings-option-btn')
+    uiModeButtons?.forEach((btn) => {
+      const modeVal = btn.getAttribute('data-ui-mode')
+      if (modeVal === this.uiMode) btn.classList.add('active')
+      else btn.classList.remove('active')
+    })
+
     // Update active class on Language buttons
     const langButtons = this.langOptionsContainer?.querySelectorAll('.settings-option-btn')
     langButtons?.forEach((btn) => {
@@ -6787,6 +6945,10 @@ export class Game {
     }
 
     this.settingsModal.classList.remove('hidden')
+  }
+
+  private applyUiMode(mode: 'default' | 'compact'): void {
+    this.gameShell?.classList.toggle('ui-compact', mode === 'compact')
   }
 
   private closeSettings(): void {

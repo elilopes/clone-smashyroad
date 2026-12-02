@@ -3267,3 +3267,204 @@ button { font: inherit; }
     font-size: 14px;
   }
 }
+
+/* Time Trial Intersection Turn Indicator */
+.time-trial-turn-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  transition: all 0.16s ease;
+}
+.time-trial-turn-box.hidden {
+  display: none !important;
+}
+.time-trial-turn-box.at-intersection {
+  background: rgba(250, 204, 21, 0.24);
+  border: 1.5px solid #facc15;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+  animation: turnArrowPulse 0.55s ease-in-out infinite alternate;
+}
+@keyframes turnArrowPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.03); }
+}
+.time-trial-turn-arrow {
+  font-size: 24px;
+  line-height: 1;
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.75));
+}
+.time-trial-turn-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.time-trial-turn-info strong {
+  font: 900 11px/1.1 var(--mono);
+  color: #facc15;
+  letter-spacing: 0.05em;
+}
+.time-trial-turn-info small {
+  font: 700 8.5px/1 var(--mono);
+  color: #e2e8f0;
+  letter-spacing: 0.04em;
+}
+
+/* Pause Quick Links (so Garage/Shop/Status/Ranking stay reachable even in Compact UI) */
+.pause-quick-links {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.pause-quick-btn {
+  padding: 10px 4px !important;
+  justify-content: center !important;
+  font-size: 16px !important;
+}
+
+/* ============================================================
+   COMPACT INTERFACE MODE (.game-shell.ui-compact)
+   Declutters main viewport while keeping core telemetry & actions
+   ============================================================ */
+.game-shell.ui-compact::after {
+  background: linear-gradient(180deg, rgba(9, 14, 12, .35) 0%, transparent 14%, transparent 82%, rgba(9, 14, 12, .12) 100%);
+}
+
+.game-shell.ui-compact .topbar {
+  height: calc(54px + var(--safe-top));
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.game-shell.ui-compact .brand,
+.game-shell.ui-compact .xp-stat,
+.game-shell.ui-compact .time-stat,
+.game-shell.ui-compact #status-button,
+.game-shell.ui-compact #garage-btn,
+.game-shell.ui-compact #shop-btn,
+.game-shell.ui-compact #leaderboard-btn,
+.game-shell.ui-compact #auth-button,
+.game-shell.ui-compact #mission-panel,
+.game-shell.ui-compact .controls-hint,
+.game-shell.ui-compact .corner-label,
+.game-shell.ui-compact .wanted-note,
+.game-shell.ui-compact .speed-caption,
+.game-shell.ui-compact .energy-caption,
+.game-shell.ui-compact .minimap-shell:not(.expanded) .minimap-label {
+  display: none !important;
+}
+
+.game-shell.ui-compact .run-stats {
+  margin-left: 0;
+  margin-right: auto;
+  gap: 16px;
+  padding: 5px 11px;
+  background: rgba(17, 20, 18, 0.56);
+  border: 1px solid rgba(245, 242, 233, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.game-shell.ui-compact .stat {
+  min-width: auto;
+  gap: 2px;
+}
+
+.game-shell.ui-compact .stat-label {
+  font-size: 7.5px;
+}
+
+.game-shell.ui-compact .stat strong {
+  font-size: 12px;
+}
+
+.game-shell.ui-compact .wanted-panel {
+  top: calc(64px + var(--safe-top));
+  width: 176px;
+  padding: 9px 11px;
+  background: rgba(17, 20, 18, 0.62);
+}
+
+.game-shell.ui-compact .wanted-heading {
+  font-size: 9px;
+}
+
+.game-shell.ui-compact .wanted-meter {
+  margin-top: 8px;
+  gap: 3px;
+}
+
+.game-shell.ui-compact .wanted-segment {
+  height: 4px;
+}
+
+.game-shell.ui-compact .minimap-shell:not(.expanded) {
+  top: calc(64px + var(--safe-top));
+  width: 110px;
+  height: 110px;
+}
+
+.game-shell.ui-compact .speedometer {
+  bottom: 24px;
+  width: 168px;
+  padding: 10px 12px;
+  background: rgba(17, 20, 18, 0.64);
+}
+
+.game-shell.ui-compact .speed-reading strong {
+  font-size: 34px;
+}
+
+.game-shell.ui-compact .speed-track {
+  margin-top: 6px;
+}
+
+.game-shell.ui-compact .vehicle-energy-section {
+  margin-top: 8px;
+  padding-top: 7px;
+}
+
+.game-shell.ui-compact .energy-info {
+  gap: 5px;
+  font-size: 8px;
+}
+
+.game-shell.ui-compact .energy-track {
+  margin-top: 4px;
+  height: 4px;
+}
+
+@media (max-width: 760px) {
+  .game-shell.ui-compact .topbar {
+    height: calc(48px + var(--safe-top));
+    padding: var(--safe-top) 12px 0 12px;
+  }
+  .game-shell.ui-compact .wanted-panel {
+    top: calc(54px + var(--safe-top));
+    left: 12px;
+    width: 148px;
+    padding: 7px 9px;
+  }
+  .game-shell.ui-compact .minimap-shell:not(.expanded) {
+    top: calc(54px + var(--safe-top));
+    right: 12px;
+    width: 86px;
+    height: 86px;
+  }
+  .game-shell.ui-compact .speedometer {
+    right: 12px;
+    bottom: 84px;
+    width: 118px;
+    padding: 8px 10px;
+  }
+  .game-shell.ui-compact .speed-reading strong {
+    font-size: 28px;
+  }
+}
+
