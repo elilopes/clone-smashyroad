@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { DriveInput } from './Car'
 
 type Segment = THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>
@@ -10,6 +11,10 @@ export class StickPerson {
   speed = 0
   groundElevation = 0
   private walkPhase = 0
+  private readonly proceduralBody = new THREE.Group()
+  private readonly ultraModel = new THREE.Group()
+  private ultraModelEnabled = false
+  private ultraModelLoaded = false
   private readonly torso: Segment
   private readonly limbs: Segment[]
   private arenaWeapon: THREE.Group | null = null
@@ -21,28 +26,77 @@ export class StickPerson {
     const accentMaterial = new THREE.MeshStandardMaterial({ color: 0xff7849, roughness: 0.85, metalness: 0.0 })
     const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xe4b28c, roughness: 0.9, metalness: 0.0 })
     this.torso = this.makeSegment(stickMaterial, 0.095)
-    this.root.add(this.torso)
+    this.proceduralBody.add(this.torso)
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), skinMaterial)
     head.position.set(0, 1.76, 0)
     head.castShadow = true
-    this.root.add(head)
+    this.proceduralBody.add(head)
 
     const chest = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), accentMaterial)
     chest.position.set(0, 1.38, 0)
     chest.castShadow = true
-    this.root.add(chest)
+    this.proceduralBody.add(chest)
 
     this.limbs = Array.from({ length: 8 }, (_, index) => {
       const material = index < 4 ? (index < 2 ? accentMaterial : stickMaterial) : stickMaterial
       const thickness = index === 4 || index === 5 ? 0.075 : 0.052
       const segment = this.makeSegment(material, thickness)
-      this.root.add(segment)
+      this.proceduralBody.add(segment)
       return segment
     })
+    this.root.add(this.proceduralBody)
+    this.root.add(this.ultraModel)
+    this.ultraModel.visible = false
     this.root.visible = false
     scene.add(this.root)
     this.animateLimbs(0)
+    this.loadUltraModel()
+  }
+
+  /** The detailed GLB is an Ultra-only visual; movement and collision remain on root. */
+  setUltraModelEnabled(enabled: boolean): void {
+    this.ultraModelEnabled = enabled
+    const useGlb = enabled && this.ultraModelLoaded
+    this.proceduralBody.visible = !useGlb
+    this.ultraModel.visible = useGlb
+  }
+
+  private loadUltraModel(): void {
+    const loader = new GLTFLoader()
+    const modelUrl = new URL('../../rick-tailor-3D.glb', import.meta.url).href
+    loader.load(
+      modelUrl,
+      (gltf) => {
+        const model = gltf.scene
+        model.updateMatrixWorld(true)
+        const bounds = new THREE.Box3().setFromObject(model)
+        const size = bounds.getSize(new THREE.Vector3())
+        const center = bounds.getCenter(new THREE.Vector3())
+        if (!Number.isFinite(size.y) || size.y <= 0) {
+          console.error('Rick Taylor GLB has invalid dimensions')
+          return
+        }
+
+        // Normalize the imported character to the existing ~1.8 m gameplay scale.
+        model.scale.setScalar(1.78 / size.y)
+        model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y, -center.z * model.scale.z)
+        model.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.castShadow = true
+            child.receiveShadow = true
+            child.frustumCulled = true
+          }
+        })
+        this.ultraModel.add(model)
+        this.ultraModelLoaded = true
+        this.setUltraModelEnabled(this.ultraModelEnabled)
+      },
+      undefined,
+      (error) => {
+        console.error('Failed to load Ultra Rick Taylor GLB; keeping procedural fallback:', error)
+      },
+    )
   }
 
   setArenaWeapon(type: 'none' | 'revolver' | 'shotgun' | 'smg' | 'plasma_rifle'): void {
@@ -131,6 +185,7 @@ export class StickPerson {
     this.speed = 0
     this.walkPhase = 0
     this.animateLimbs(0)
+    this.ultraModel.position.y = 0
   }
 
   update(
@@ -215,7 +270,9 @@ export class StickPerson {
 
     if (Math.abs(this.speed) > 0.35) this.walkPhase += dt * (5 + Math.abs(this.speed) * 0.72)
     else this.walkPhase *= Math.max(0, 1 - dt * 7)
-    this.animateLimbs(Math.sin(this.walkPhase) * Math.min(1, Math.abs(this.speed) / 2.2))
+    const stride = Math.sin(this.walkPhase) * Math.min(1, Math.abs(this.speed) / 2.2)
+    this.animateLimbs(stride)
+    this.ultraModel.position.y = this.ultraModelEnabled ? Math.abs(stride) * 0.035 : 0
     return collided
   }
 
@@ -256,7 +313,9 @@ export class StickPerson {
     this.root.position.y = this.isSwimming ? -0.52 + Math.sin(this.walkPhase * 1.8) * 0.08 : (this.groundElevation || 0)
 
     this.walkPhase += dt * (5 + Math.abs(this.speed) * 0.72)
-    this.animateLimbs(Math.sin(this.walkPhase) * Math.min(1, Math.abs(this.speed) / 2.2))
+    const stride = Math.sin(this.walkPhase) * Math.min(1, Math.abs(this.speed) / 2.2)
+    this.animateLimbs(stride)
+    this.ultraModel.position.y = this.ultraModelEnabled ? Math.abs(stride) * 0.035 : 0
 
     const newDist = Math.hypot(targetX - this.root.position.x, targetZ - this.root.position.z)
     return { distance: newDist, arrived: newDist <= 2.2 }
