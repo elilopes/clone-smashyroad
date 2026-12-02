@@ -619,6 +619,7 @@ export class Game {
     this.projectiles = new Projectiles(this.scene)
     this.player = this.createPlayerVehicle(0, 0, 0)
     this.character = new StickPerson(this.scene)
+    this.character.setUltraModelEnabled(this.graphicsMode === 'ultra')
     this.pursuit = new Pursuit(this.scene, this.wanted)
     this.sparks = new Sparks(this.scene)
     this.traffic = new Traffic(this.scene)
@@ -963,6 +964,7 @@ export class Game {
     const isUltra = mode === 'ultra'
     const isHigh = mode === 'high'
     const isLow = mode === 'low'
+    this.character?.setUltraModelEnabled(isUltra)
 
     if (isLow) {
       // 1. Remova as sombras dos objetos
